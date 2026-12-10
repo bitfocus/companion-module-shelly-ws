@@ -11,6 +11,7 @@ import {
 	ShellyMasterCCT,
 	ShellyMasterRGBLight,
 	ShellyMasterDimmer,
+	ShellyMasterRGBW,
 } from './shelly.js'
 import { configFields } from './config.js'
 import * as crypto from 'crypto'
@@ -126,6 +127,19 @@ class WebsocketInstance extends InstanceBase {
 				break
 			case 15:
 				this.shelly = new ShellyMasterDimmer(2, 4, sendRequest)
+				break
+			case 16:
+				switch (this.config.rgbwPmMode) {
+					case 1:
+						this.shelly = new ShellyMasterRGBW(false, 4, sendRequest)
+						break
+					case 2:
+						this.shelly = new ShellyMasterLight(4, 4, sendRequest)
+						break
+					default:
+						this.shelly = new ShellyMasterRGBW(true, 4, sendRequest)
+						break
+				}
 				break
 		}
 		this.initFeedbacks()

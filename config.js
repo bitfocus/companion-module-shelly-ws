@@ -55,6 +55,7 @@ export const configFields = [
 			{ id: 13, label: 'Shelly Pro RGBWW PM' },
 			{ id: 14, label: 'Shelly Dimmer Gen4' },
 			{ id: 15, label: 'Shelly Pro Dimmer 2PM' },
+			{ id: 16, label: 'Shelly Plus RGBW PM' },
 		],
 	},
 	{
@@ -69,6 +70,19 @@ export const configFields = [
 			{ id: 1, label: '5x Light (light, generic dimmer channels)' },
 			{ id: 2, label: '2x CCT (cctx2)' },
 			{ id: 3, label: 'RGB + 2x Light (rgbx2light)' },
+		],
+	},
+	{
+		type: 'dropdown',
+		id: 'rgbwPmMode',
+		label: 'RGBW PM Profile',
+		width: 6,
+		default: 0,
+		isVisible: (options) => options.shellyProduct == 16,
+		choices: [
+			{ id: 0, label: 'RGBW (rgbw)' },
+			{ id: 1, label: 'RGB (rgb)' },
+			{ id: 2, label: '4x Light (light, generic dimmer channels)' },
 		],
 	},
 ]

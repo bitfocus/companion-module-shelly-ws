@@ -34,7 +34,8 @@
 		"Shelly Plus I4",
 		"Shelly Pro RGBWW PM",
 		"Shelly Dimmer Gen4",
-		"Shelly Pro Dimmer 2PM"
+		"Shelly Pro Dimmer 2PM",
+		"Shelly Plus RGBW PM"
 	],
 	"keywords": ["Shelly", "Relay"]
 }

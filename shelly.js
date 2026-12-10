@@ -2738,6 +2738,386 @@ class ShellyMasterDimmer {
 	}
 }
 
+class ShellyMasterRGBW {
+	// Single colour component of the Shelly Plus RGBW PM in profile "rgbw" (rgbw:0, with white channel)
+	// or profile "rgb" (rgb:0, without white channel).
+	constructor(hasWhite, inputCount, sendRequest) {
+		this.hasWhite = hasWhite
+		this.inputCount = inputCount
+		this.sendRequest = sendRequest
+		this.component = hasWhite ? 'rgbw:0' : 'rgb:0'
+		this.method = hasWhite ? 'RGBW' : 'RGB'
+		this.label = hasWhite ? 'RGBW' : 'RGB'
+
+		this.state = undefined
+		this.color = [undefined, undefined, undefined]
+		this.brightness = undefined
+		this.white = undefined
+		this.power = undefined
+		this.voltage = undefined
+		this.current = undefined
+		this.energy = undefined
+		this.tempCelsius = undefined
+		this.tempFahrenheit = undefined
+
+		this.inputStates = []
+	}
+
+	parseComponentData(componentData) {
+		if (componentData == null) {
+			return
+		}
+		if (componentData.output !== undefined) {
+			this.state = componentData.output
+		}
+		if (componentData.rgb !== undefined) {
+			this.color = componentData.rgb
+		}
+		if (componentData.brightness !== undefined) {
+			this.brightness = componentData.brightness
+		}
+		if (componentData.white !== undefined) {
+			this.white = componentData.white
+		}
+		if (componentData.apower !== undefined) {
+			this.power = componentData.apower
+		}
+		if (componentData.voltage !== undefined) {
+			this.voltage = componentData.voltage
+		}
+		if (componentData.current !== undefined) {
+			this.current = componentData.current
+		}
+		if (componentData.aenergy?.total !== undefined) {
+			this.energy = componentData.aenergy.total
+		}
+		if (componentData.temperature != null) {
+			this.tempCelsius = componentData.temperature.tC
+			this.tempFahrenheit = componentData.temperature.tF
+		}
+	}
+
+	parseIncomingData(data) {
+		let source = null
+		if (data.result != null) {
+			source = data.result
+		} else if (data.method == 'NotifyStatus' && data.params != null) {
+			source = data.params
+		}
+		if (source == null) {
+			return
+		}
+
+		this.parseComponentData(source[this.component])
+		for (let i = 0; i < this.inputCount; i++) {
+			const inputKey = `input:${i}`
+			if (source[inputKey]?.state !== undefined) {
+				this.inputStates[i] = source[inputKey].state
+			}
+		}
+	}
+
+	set(params) {
+		this.sendRequest(`${this.method}.Set`, { id: 0, ...params })
+	}
+
+	toggle() {
+		this.sendRequest(`${this.method}.Toggle`, { id: 0 })
+	}
+
+	getVariableValues() {
+		const variableValues = {}
+
+		variableValues['rgb_state'] = this.state
+		variableValues['rgb_red'] = this.color[0]
+		variableValues['rgb_green'] = this.color[1]
+		variableValues['rgb_blue'] = this.color[2]
+		variableValues['rgb_brightness'] = this.brightness
+		if (this.hasWhite) {
+			variableValues['rgb_white'] = this.white
+		}
+		variableValues['rgb_consumption'] = this.power
+		variableValues['rgb_voltage'] = this.voltage
+		variableValues['rgb_current'] = this.current
+		variableValues['rgb_energy'] = this.energy
+		variableValues['rgb_temp_c'] = this.tempCelsius
+		variableValues['rgb_temp_f'] = this.tempFahrenheit
+
+		for (let i = 0; i < this.inputCount; i++) {
+			variableValues[`input_${i + 1}_state`] = this.inputStates[i] != undefined ? this.inputStates[i] : false
+		}
+
+		return variableValues
+	}
+
+	getVariableDefinitions() {
+		const l = this.label
+		const variables = [
+			{ name: `${l} State`, variableId: 'rgb_state' },
+			{ name: `${l} Red`, variableId: 'rgb_red' },
+			{ name: `${l} Green`, variableId: 'rgb_green' },
+			{ name: `${l} Blue`, variableId: 'rgb_blue' },
+			{ name: `${l} Brightness`, variableId: 'rgb_brightness' },
+		]
+		if (this.hasWhite) {
+			variables.push({ name: `${l} White`, variableId: 'rgb_white' })
+		}
+		variables.push(
+			{ name: `${l} Power Consumption (W)`, variableId: 'rgb_consumption' },
+			{ name: `${l} Voltage (V)`, variableId: 'rgb_voltage' },
+			{ name: `${l} Current (A)`, variableId: 'rgb_current' },
+			{ name: `${l} Energy (Wh)`, variableId: 'rgb_energy' },
+			{ name: `${l} Temperature (°C)`, variableId: 'rgb_temp_c' },
+			{ name: `${l} Temperature (°F)`, variableId: 'rgb_temp_f' },
+		)
+
+		for (let i = 0; i < this.inputCount; i++) {
+			variables.push({
+				name: `Input ${i + 1} State`,
+				variableId: `input_${i + 1}_state`,
+			})
+		}
+
+		return variables
+	}
+
+	getFeedbackDefinitions() {
+		const l = this.label
+		const inputOptions = Array.from({ length: this.inputCount }, (_, index) => ({
+			id: index,
+			label: `Input ${index + 1}`,
+		}))
+
+		const feedbacks = {
+			rgbState: {
+				type: 'boolean',
+				name: `${l} state`,
+				description: `Get the on/off state of the ${l} output`,
+				options: [],
+				callback: () => {
+					return this.state
+				},
+			},
+			rgbColor: {
+				type: 'advanced',
+				name: `${l} color`,
+				description: 'Displays the current RGB color as the button background color',
+				options: [],
+				callback: () => {
+					const [r, g, b] = this.color
+					return {
+						bgcolor: ((r ?? 0) << 16) | ((g ?? 0) << 8) | (b ?? 0),
+					}
+				},
+			},
+			rgbBrightness: {
+				type: 'advanced',
+				name: `${l} brightness`,
+				description: `Displays the current ${l} brightness`,
+				options: [],
+				callback: () => {
+					return { text: this.brightness + '%' }
+				},
+			},
+			rgbPowerConsumption: {
+				type: 'advanced',
+				name: `${l} power consumption`,
+				description: `Displays the current power consumption of the ${l} output`,
+				options: [],
+				callback: () => {
+					return { text: this.power + ' W' }
+				},
+			},
+			inputState: {
+				type: 'boolean',
+				name: 'Input state',
+				description: 'Feedback on the Shelly inputs',
+				options: [
+					{
+						type: 'dropdown',
+						label: 'Input',
+						id: 'selectedInput',
+						default: 0,
+						choices: inputOptions,
+					},
+				],
+				callback: (feedback) => {
+					return this.inputStates[feedback.options.selectedInput]
+				},
+			},
+		}
+
+		if (this.hasWhite) {
+			feedbacks.rgbWhite = {
+				type: 'advanced',
+				name: `${l} white level`,
+				description: 'Displays the current white channel level (0-255)',
+				options: [],
+				callback: () => {
+					return { text: String(this.white) }
+				},
+			}
+		}
+
+		return feedbacks
+	}
+
+	getActionDefinitions() {
+		const l = this.label
+		const stateOptions = [
+			{ id: 0, label: 'On' },
+			{ id: 1, label: 'Off' },
+		]
+
+		const actions = {
+			setRgbState: {
+				name: `${l}: Set state`,
+				description: `Turn the ${l} output on or off`,
+				options: [
+					{
+						type: 'dropdown',
+						label: 'State',
+						id: 'selectedState',
+						default: 0,
+						choices: stateOptions,
+					},
+				],
+				callback: async (action) => {
+					this.set({ on: action.options.selectedState == 0 })
+				},
+			},
+			toggleRgbState: {
+				name: `${l}: Toggle state`,
+				description: `Toggle the ${l} output on/off`,
+				options: [],
+				callback: async () => {
+					this.toggle()
+				},
+			},
+			setRgbColor: {
+				name: `${l}: Set color`,
+				description: 'Set the RGB color',
+				options: [
+					{
+						type: 'colorpicker',
+						label: 'Color',
+						id: 'selectedColor',
+						default: 0xff0000,
+						enableAlpha: false,
+					},
+				],
+				callback: async (action) => {
+					const color = action.options.selectedColor
+					this.set({ rgb: [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff] })
+				},
+			},
+			setRgbBrightness: {
+				name: `${l}: Set brightness`,
+				description: `Set the brightness of the ${l} output`,
+				options: [
+					{
+						type: 'number',
+						label: 'Brightness (%)',
+						id: 'selectedBrightness',
+						default: 100,
+						min: 0,
+						max: 100,
+					},
+				],
+				callback: async (action) => {
+					this.set({ brightness: action.options.selectedBrightness })
+				},
+			},
+			adjustRgbBrightness: {
+				name: `${l}: Adjust brightness`,
+				description: 'Increase or decrease the brightness relative to the current value',
+				options: [
+					{
+						type: 'number',
+						label: 'Offset (%)',
+						id: 'offset',
+						default: 10,
+						min: -100,
+						max: 100,
+					},
+				],
+				callback: async (action) => {
+					this.set({ offset: action.options.offset })
+				},
+			},
+		}
+
+		if (this.hasWhite) {
+			actions.setRgbwWhite = {
+				name: `${l}: Set white level`,
+				description: 'Set the level of the white channel',
+				options: [
+					{
+						type: 'number',
+						label: 'White (0-255)',
+						id: 'selectedWhite',
+						default: 255,
+						min: 0,
+						max: 255,
+					},
+				],
+				callback: async (action) => {
+					this.set({ white: action.options.selectedWhite })
+				},
+			}
+			actions.setRgbwAll = {
+				name: `${l}: Set color, white and brightness`,
+				description: 'Set color, white level and brightness in a single command',
+				options: [
+					{
+						type: 'colorpicker',
+						label: 'Color',
+						id: 'selectedColor',
+						default: 0xff0000,
+						enableAlpha: false,
+					},
+					{
+						type: 'number',
+						label: 'White (0-255)',
+						id: 'selectedWhite',
+						default: 0,
+						min: 0,
+						max: 255,
+					},
+					{
+						type: 'number',
+						label: 'Brightness (%)',
+						id: 'selectedBrightness',
+						default: 100,
+						min: 0,
+						max: 100,
+					},
+					{
+						type: 'checkbox',
+						label: 'Turn on',
+						id: 'turnOn',
+						default: true,
+					},
+				],
+				callback: async (action) => {
+					const color = action.options.selectedColor
+					const params = {
+						rgb: [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff],
+						white: action.options.selectedWhite,
+						brightness: action.options.selectedBrightness,
+					}
+					if (action.options.turnOn) {
+						params.on = true
+					}
+					this.set(params)
+				},
+			}
+		}
+
+		return actions
+	}
+}
+
 export {
 	ShellyRelayMaster as ShellyMaster,
 	ShellyRelayMasterPM as ShellyMasterPM,
@@ -2748,4 +3128,5 @@ export {
 	ShellyMasterCCT,
 	ShellyMasterRGBLight,
 	ShellyMasterDimmer,
+	ShellyMasterRGBW,
 }
